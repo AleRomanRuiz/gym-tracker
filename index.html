@@ -23,9 +23,10 @@
 /* ════════════════════════════════════════════════════════════════
    BULK26 — sistema de diseño
    Los números mandan: kg y reps en Barlow Condensed, el resto en Barlow y
-   en segundo plano. Un único protagonista, la tarjeta Bilbo, con banda de
-   acento. El color sale siempre de los tokens de :root; el acento queda
-   para la pestaña activa, la confirmación de cada hoja y la Bilbo.
+   en segundo plano. Protagonistas con banda de acento: la tarjeta Bilbo y la
+   del HIIT, que nunca coinciden en una misma sesión. El color sale siempre de
+   los tokens de :root; el acento queda para la pestaña activa, la
+   confirmación de cada hoja, la Bilbo y el HIIT.
    ════════════════════════════════════════════════════════════════ */
 @font-face{font-family:'Barlow';font-style:normal;font-weight:400;font-display:swap;
   src:url(./fonts/barlow-latin-400-normal.woff2) format('woff2');}
@@ -86,7 +87,7 @@ svg.i{width:20px;height:20px;flex:none;stroke:currentColor;fill:none;stroke-widt
 /* ── Controles base ───────────────────────────────────────────── */
 /* Bordes de control en --muted: --line no llega a 3:1 frente a la superficie */
 .inp,.bw-inp,.goal-inp,.ed-sel,.ed-name,.ed-meta select,.ed-meta input,.ed-tagrow input,
-.mset-type,.sfield input,.bilbo-rm,.eq-row input,.import-area{
+.mset-type,.sfield input,.bilbo-rm,.eq-row input,.import-area,.hiit-inp,.hiit-rpe{
   min-height:var(--tap);padding:0 12px;border-radius:var(--r-ctl);
   border:1px solid var(--muted);background:var(--surface);color:var(--ink);
   font:400 16px/1.2 var(--f-text);}
@@ -277,6 +278,27 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:1;}
 .bilbo-next{margin-top:2px;}
 .bilbo-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;}
 .bilbo-rm{width:104px;}
+
+/* ── Tarjeta HIIT: mismo peso que la Bilbo (no coinciden en ninguna sesión) ── */
+.hiit-txt{margin-top:12px;}
+.hiit-blks{display:flex;flex-direction:column;gap:6px;margin-top:12px;}
+.hiit-blk{display:flex;align-items:center;gap:6px;}
+.hiit-n{flex:none;width:26px;font:700 17px var(--f-num);color:var(--muted);}
+.hiit-inp{flex:1;width:0;min-width:0;font:600 18px/1.2 var(--f-num);font-variant-numeric:tabular-nums;}
+.hiit-rpe{flex:none;width:76px;padding:0 6px;}
+.hiit-fc{flex:0 0 64px;}
+.hiit-ok{flex:none;}
+.hiit-ok.on svg{background:var(--ink);border-color:var(--ink);color:var(--surface);}
+.hiit-link{min-height:var(--tap);padding:0;color:var(--muted);font:500 14px var(--f-text);
+  text-decoration:underline;text-underline-offset:3px;}
+.hiit-notas{width:100%;}
+.hiit-aviso{margin:0 0 12px;padding:10px 12px;border-radius:var(--r-chip);background:var(--surface);
+  border-left:4px solid var(--ink);font-size:14px;line-height:1.5;}
+.hiit-aviso b{display:block;font-weight:600;}
+.hiit-aviso .bilbo-acts{margin-top:8px;}
+.hiit-cfg{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-bottom:8px;}
+.hiit-cf span{display:block;margin-bottom:4px;font-size:13px;color:var(--muted);}
+.hiit-cf input{width:100%;}
 
 /* ── Histórico ────────────────────────────────────────────────── */
 .tt-bar{display:flex;align-items:center;gap:8px;padding:0 var(--gut) 4px;}
@@ -835,14 +857,26 @@ const SPLIT_VERSION = 2;                 // subir al cambiar la estructura del s
 const SCHEDULE = ['empuje1','traccion1','rest','pierna1','brazo','rest','empuje2','traccion2','rest','pierna2','rest'];
 const SSHORT   = ['E1','T1','—','P1','BR','—','E2','T2','—','P2','—'];
 const SCOLORS  = ['push','pull','rd','legs','arm','rd','push','pull','rd','legs','rd'];
-const SESS_FILTERS = ['Todos','Empuje 1','Tracción 1','Pierna 1','Brazo','Empuje 2','Tracción 2','Pierna 2','Tobillo'];
+// Filtros del Histórico por id de sesión: el nombre se puede cambiar (Editor,
+// «Tobillo» → «Tobillo + HIIT») y los snapshots antiguos conservan el suyo.
+const SESS_FILTERS = ['Todos','empuje1','traccion1','pierna1','brazo','empuje2','traccion2','pierna2','tobillo'];
 // Versión de la estructura de datos dentro de b26v2 (independiente del split).
 // 3 = serie Bilbo como ejercicio propio + sesión extra de tobillo.
 // 4 = cambios de ejercicios de la fase 5 (wrist roller, remo multipower,
 //     martillo en Brazo, sin hip thrust). Ver V4_CHANGES.
-const DATA_VERSION = 4;
+// 5 = objeto hiit (fase 6) y la sesión extra pasa a «Tobillo + HIIT».
+const DATA_VERSION = 5;
 const PRE_V3_KEY = 'b26v2_backup_pre_v3';
 const PRE_V4_KEY = 'b26v2_backup_pre_v4';
+const PRE_V5_KEY = 'b26v2_backup_pre_v5';
+// HIIT en bici de aire, al final de la sesión extra de tobillo. Vive en
+// APP.hiit, fuera de sessions/snapshots/log: no cuenta en volumen, MEV,
+// flechas, saldo ni estancados, y cerrar el micro no lo toca.
+const HIIT_SID = 'tobillo';
+const HIIT_SESS_NAME = 'Tobillo + HIIT';
+// incremento en %, como se edita; minBloque/minRecup en minutos
+const HIIT_DEFAULTS = {bloques:4, minBloque:4, minRecup:3, sesionesCalibracion:2, bloquesCalibracion:3,
+  metrica:'W', incremento:5, rpeMax:9, testCadaMicros:3};
 // Serie Bilbo de press banca: un ejercicio por sesión de empuje. E2 conserva el
 // id del ejercicio custom que ya tenía historial; E1 estrena id porque antes
 // vivía como sets[0] (topset) de press_banca.
@@ -941,7 +975,7 @@ const SEED_SESSIONS = [
 // con unit:'s' son segundos; «por lado» va en la observación.
 const TOB = 'Tobillo/propiocepción';
 const sx = (n, reps) => Array.from({length:n}, () => ({kg:null, reps, type:''}));
-const TOBILLO_SESSION = {id:'tobillo', name:'Tobillo', tag:'Movilidad · Propiocepción', extra:true,
+const TOBILLO_SESSION = {id:'tobillo', name:HIIT_SESS_NAME, tag:'Movilidad · Propiocepción', extra:true,
   obs:'Fase 1. Pasar a fase 2 tras 2 sesiones sin dolor ni hinchazón a 24-48 h y aterrizajes controlados',
   exercises:[
     {id:'tob_dorsiflexion', name:'Dorsiflexión knee-to-wall', obs:'Por lado', rir:0, muscle:TOB, sets:sx(2,10)},
@@ -1002,8 +1036,10 @@ function defaultApp(){
     snapshots: buildInitialSnapshots(),
     dataVersion: DATA_VERSION,
     bilbo: {config: Object.assign({}, BILBO_DEFAULTS), events: []},
+    hiit: emptyHiit(),
   };
 }
+function emptyHiit(){return {config:Object.assign({}, HIIT_DEFAULTS), log:[], ajustes:[], borrador:null};}
 
 // ── MIGRACIONES ────────────────────────────────────────────────
 // Se ejecutan una sola vez al cargar, y solo si el estado guardado es anterior
@@ -1187,6 +1223,37 @@ function runMigrationsV4(app){
   return [pending.length ? 'ejercicios nuevos (algunas sesiones, al cerrar el micro)' : 'ejercicios nuevos'];
 }
 
+// ── MIGRACIÓN 5: HIIT ─────────────────────────────────────────
+// Aditiva: añade APP.hiit (vacío) y renombra la sesión extra si sigue llamándose
+// «Tobillo»; si se le cambió el nombre en el Editor, se respeta. Los snapshots
+// no se tocan: los micros cerrados conservan «Tobillo».
+// ensureHiitState corre siempre, como ensureBilboState: rellena lo que falte y
+// no pisa nada de lo que hay.
+function ensureHiitState(app){
+  if (!isObj(app.hiit)) app.hiit = {};
+  const h = app.hiit;
+  h.config = Object.assign({}, HIIT_DEFAULTS, isObj(h.config) ? h.config : {});
+  if (!Array.isArray(h.log)) h.log = [];
+  if (!Array.isArray(h.ajustes)) h.ajustes = [];
+  if (!isObj(h.borrador)) h.borrador = null;
+}
+let MIGRATION_V5_BLOCKED = false;
+function runMigrationsV5(app){
+  // Contra números fijos: sin la v4 hecha no se sigue, y una vez en 5 no repite
+  if (!(app.dataVersion >= 4) || app.dataVersion >= 5) return [];
+  const raw = localStorage.getItem('b26v2');
+  try{
+    if (raw !== null && localStorage.getItem(PRE_V5_KEY) === null){
+      localStorage.setItem(PRE_V5_KEY, raw);
+      if (localStorage.getItem(PRE_V5_KEY) !== raw) throw new Error();
+    }
+  }catch(e){ MIGRATION_V5_BLOCKED = true; return []; }
+  const t = Array.isArray(app.sessions) ? app.sessions.find(s => s.id === HIIT_SID) : null;
+  if (t && t.name === 'Tobillo') t.name = HIIT_SESS_NAME;
+  app.dataVersion = 5;
+  return ['HIIT en la sesión de tobillo'];
+}
+
 let APP = ls('b26v2', null);
 let MIGRATION_NOTES = [];
 let MIGRATED_V3 = false;
@@ -1196,8 +1263,9 @@ if (APP === null) {
   MIGRATION_NOTES = runMigrations(APP);
   const n3 = runMigrationsV3(APP);
   MIGRATED_V3 = n3.length > 0;
-  MIGRATION_NOTES = MIGRATION_NOTES.concat(n3, runMigrationsV4(APP));
+  MIGRATION_NOTES = MIGRATION_NOTES.concat(n3, runMigrationsV4(APP), runMigrationsV5(APP));
 }
+ensureHiitState(APP);
 
 let sessions = APP.sessions
   ? JSON.parse(JSON.stringify(APP.sessions))
@@ -1531,12 +1599,18 @@ function sessionEl(sess, openIds, R){
     </div>`;
   }).join('');
   const pct = totalSets ? Math.round(doneSets/totalSets*100) : 0;
+  // HIIT al final de su sesión. El contador y la barra siguen siendo de series;
+  // el estado («Hecho») pide además el HIIT de este micro.
+  const conHiit = sid === HIIT_SID;
+  const hiitOk = conHiit ? hiitHechoMicro() : true;
+  const hiitMid = conHiit && (hiitOk || !hiitDraftVacio());
+  const complete = !!(doneSets && doneSets===totalSets) && hiitOk;
   // Estado del extra en neutro: «en curso» no es un retroceso
   const status = !sess.extra ? ''
-    : doneSets && doneSets===totalSets ? '<span class="ext-st ext-ok">Hecho</span>'
-    : doneSets ? '<span class="ext-st ext-mid">En curso</span>' : '<span class="ext-st ext-no">Pendiente</span>';
+    : complete ? '<span class="ext-st ext-ok">Hecho</span>'
+    : doneSets || hiitMid ? '<span class="ext-st ext-mid">En curso</span>' : '<span class="ext-st ext-no">Pendiente</span>';
   const d = document.createElement('section');
-  d.className = 'session' + (sess.extra ? ' extra' : '') + (openIds['sess-'+sid] ? ' open' : '') + (doneSets&&doneSets===totalSets ? ' sess-complete' : '');
+  d.className = 'session' + (sess.extra ? ' extra' : '') + (openIds['sess-'+sid] ? ' open' : '') + (complete ? ' sess-complete' : '');
   d.id = 'sess-'+sid;
   d.innerHTML = `<div class="session-hdr" role="button" tabindex="0" aria-expanded="${openIds['sess-'+sid]?'true':'false'}"
       onclick="const s=this.parentElement; s.classList.toggle('open'); this.setAttribute('aria-expanded', s.classList.contains('open'))">
@@ -1546,7 +1620,7 @@ function sessionEl(sess, openIds, R){
       <div class="schev">${ICON.chev}</div>
     </div></div>
     <div class="sess-progbar"><div class="sess-progfill" style="width:${pct}%"></div></div>
-    <div class="session-body">${sess.obs?`<div class="sess-obs">${esc(sess.obs)}</div>`:''}${exRows}</div>`;
+    <div class="session-body">${sess.obs?`<div class="sess-obs">${esc(sess.obs)}</div>`:''}${exRows}${conHiit ? hiitCard() : ''}</div>`;
   return d;
 }
 
@@ -1735,6 +1809,387 @@ function openBilboChart(){
           tooltip:{callbacks:{label:c => c.dataset.label + ': ' + c.parsed.x + ' kg × ' + c.parsed.y}}},
         scales:{x:{...XY.x, type:'linear', title:{display:true, text:'kg', color:T.muted, font:{size:12}}},
                 y:{...XY.y, title:{display:true, text:'reps', color:T.muted, font:{size:12}}}}}});
+  }, 40);
+}
+
+// ── HIIT: ESTADO ───────────────────────────────────────────────
+// Como la Bilbo, el estado no se guarda: se recalcula recorriendo en orden
+// hiit.log (una entrada por sesión) y hiit.ajustes (correcciones manuales).
+// Cada ajuste lleva trasSesiones = cuántas sesiones había cuando se hizo, así
+// se intercala en su sitio sin depender del reloj.
+// Cada 4x4 se evalúa contra el objetivo que llevaba guardado: tocar la config
+// cambia de la última sesión en adelante, no reescribe el pasado.
+const HIIT_TIPO_TXT = {calibracion:'Calibración', '4x4':'4×4', test:'Test 5 min'};
+const HIIT_TEST_MIN = 5;
+function hiitPaso(m){return m === 'kcal' ? 1 : 5;}
+function hiitRedondeo(v, m){return Math.round(v / hiitPaso(m)) * hiitPaso(m);}
+// Sube el incremento redondeado, y nunca menos de un paso (5 W o 1 kcal): con
+// valores bajos el redondeo se comería la subida y el objetivo no se movería.
+function hiitSubir(obj, cfg, m){
+  return Math.max(hiitRedondeo(obj * (1 + cfg.incremento / 100), m), obj + hiitPaso(m));
+}
+function hiitNum(v){return typeof v === 'number' && isFinite(v) ? v : null;}
+function hiitMedia(e){
+  const vs = (e.bloques || []).map(b => hiitNum(b && b.valor)).filter(v => v != null);
+  return vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null;
+}
+// Subida del 4x4: todos los bloques completados y >= objetivo, RPE del último
+// <= rpeMax, y al menos tantos bloques como hay configurados (una sesión de 3
+// bloques no sube al pasar a 4).
+function hiitEval(e, obj, cfg){
+  const b = e.bloques || [];
+  if (obj == null) return {sube:false, motivo:'sin objetivo'};
+  if (b.length < cfg.bloques) return {sube:false, motivo:`${b.length} bloques de ${cfg.bloques}: se repite al pasar a ${cfg.bloques}`};
+  const i = b.findIndex(x => !x || !x.completado);
+  if (i >= 0) return {sube:false, motivo:`bloque ${i + 1} sin completar`};
+  const j = b.findIndex(x => !(hiitNum(x.valor) >= obj));
+  if (j >= 0) return {sube:false, motivo:`bloque ${j + 1} por debajo del objetivo`};
+  const rpe = hiitNum(b[b.length - 1].rpe);
+  if (rpe == null) return {sube:false, motivo:'falta el RPE del último bloque'};
+  if (rpe > cfg.rpeMax) return {sube:false, motivo:`RPE final ${rpe} > ${cfg.rpeMax}`};
+  return {sube:true, motivo:''};
+}
+function hiitEstado(){
+  const H = APP.hiit, cfg = H.config, log = H.log;
+  const st = {cfg, objetivo:null, calib:0, forzado:null, refMicro:null, ultimoTest:null,
+              ultima:null, eval:null, ultimo4x4:null, n4x4:0};
+  const aplicar = a => {
+    if (a.tipo === 'objetivo' && hiitNum(a.valor) > 0){
+      st.objetivo = a.valor;
+      if (st.refMicro == null) st.refMicro = a.micro;
+    } else if (a.tipo === 'tipo' && HIIT_TIPO_TXT[a.valor]) st.forzado = a.valor;
+    else if (a.tipo === 'reinicio'){
+      st.objetivo = null; st.calib = 0; st.refMicro = null; st.ultimoTest = null; st.forzado = null;
+    }
+  };
+  const aj = H.ajustes.filter(isObj);
+  let k = 0;
+  for (let i = 0; i <= log.length; i++){
+    while (k < aj.length && (i === log.length || (aj[k].trasSesiones|0) <= i)) aplicar(aj[k++]);
+    if (i === log.length) break;
+    const e = log[i]; if (!isObj(e)) continue;
+    const m = e.metrica || 'W';
+    st.forzado = null;   // el tipo forzado vale para una sesión
+    if (e.tipo === 'calibracion'){
+      st.calib++;
+      const med = hiitMedia(e);
+      if (st.calib >= cfg.sesionesCalibracion && med != null){
+        st.objetivo = hiitRedondeo(med, m);
+        if (st.refMicro == null) st.refMicro = e.microNum;
+      }
+    } else if (e.tipo === '4x4'){
+      const base = hiitNum(e.objetivo) != null ? e.objetivo : st.objetivo;
+      const r = hiitEval(e, base, cfg);
+      st.eval = Object.assign({base}, r); st.ultimo4x4 = e; st.n4x4++;
+      if (base != null) st.objetivo = r.sube ? hiitSubir(base, cfg, m) : base;
+    } else if (e.tipo === 'test'){
+      st.ultimoTest = e.microNum;
+    }
+    st.ultima = e;
+  }
+  st.tipoAuto = st.objetivo == null ? 'calibracion' : '4x4';
+  st.tipo = st.forzado || st.tipoAuto;
+  st.nBloques = st.tipo === 'test' ? 1 : st.tipo === 'calibracion' ? cfg.bloquesCalibracion : cfg.bloques;
+  st.hechoMicro = log.some(e => isObj(e) && e.microNum === APP.microNum);
+  st.ref = st.ultimoTest != null ? st.ultimoTest : st.refMicro;
+  // Aviso de test: pasados testCadaMicros desde el último (o desde el final de
+  // la calibración). Solo en un micro sin HIIT hecho; no cambia nada solo.
+  st.testToca = st.objetivo != null && st.ref != null && st.tipo !== 'test' && !st.hechoMicro
+    && APP.microNum - st.ref >= cfg.testCadaMicros;
+  return st;
+}
+function hiitHechoMicro(){return APP.hiit.log.some(e => isObj(e) && e.microNum === APP.microNum);}
+function hiitAjuste(a){
+  APP.hiit.ajustes.push(Object.assign({at:new Date().toISOString(), micro:APP.microNum,
+    trasSesiones:APP.hiit.log.length}, a));
+}
+// Solo se deshace lo hecho después de la última sesión: deshacer algo anterior
+// recalcularía sesiones ya hechas contra otro objetivo.
+function hiitAjusteDeshacible(){
+  const a = APP.hiit.ajustes[APP.hiit.ajustes.length - 1];
+  return a && (a.trasSesiones|0) >= APP.hiit.log.length ? a : null;
+}
+
+// ── TARJETA HIIT ───────────────────────────────────────────────
+// El borrador guarda lo tecleado al momento (textos tal cual): en iOS la app
+// puede recargarse a mitad de sesión. Se vacía al guardar la sesión.
+function hiitFmt(v){return v == null ? '—' : String(Math.round(v * 10) / 10).replace('.', ',');}
+function hiitParse(s, entero){
+  const t = String(s == null ? '' : s).trim().replace(',', '.');
+  if (t === '') return null;
+  const n = Number(t);
+  return isFinite(n) && n >= 0 && (!entero || Number.isInteger(n)) ? n : NaN;
+}
+function hiitDraft(n){
+  const H = APP.hiit;
+  if (!H.borrador) H.borrador = {bloques:[], notas:'', fc:false};
+  const b = H.borrador;
+  if (!Array.isArray(b.bloques)) b.bloques = [];
+  while (b.bloques.length < n) b.bloques.push({valor:'', rpe:'', completado:null, fc:''});
+  return b;
+}
+function hiitBlkOk(x){return x.completado != null ? !!x.completado : String(x.valor || '').trim() !== '';}
+function hiitDraftVacio(){
+  const b = APP.hiit.borrador;
+  return !b || (!String(b.notas || '').trim() && !(b.bloques || []).some(x => isObj(x)
+    && (String(x.valor || '').trim() || String(x.rpe || '') || String(x.fc || '').trim() || x.completado != null)));
+}
+function hiitUltimaTxt(e, cfg){
+  const u = e.metrica || 'W', med = hiitMedia(e);
+  const t = e.tipo === 'test' ? `test · ${hiitFmt(med)} ${u}${u === 'W' ? ' medios' : ' en 5 min'}`
+    : `${HIIT_TIPO_TXT[e.tipo] || e.tipo} · ${(e.bloques || []).map(b => hiitFmt(hiitNum(b.valor))).join(' · ')} ${u}`;
+  return `M${e.microNum} · ${t}`;
+}
+function hiitCard(){
+  const st = hiitEstado(), cfg = st.cfg, u = cfg.metrica, n = st.nBloques;
+  const b = APP.hiit.borrador && Array.isArray(APP.hiit.borrador.bloques) ? APP.hiit.borrador : {bloques:[], notas:'', fc:false};
+  const fc = !!b.fc;
+  const phase = st.tipo === 'calibracion'
+      ? `Calibración · sesión ${Math.min(st.calib + 1, cfg.sesionesCalibracion)} de ${cfg.sesionesCalibracion} · sin objetivo`
+    : st.tipo === 'test' ? 'Test · 5 min a tope, sustituye al 4×4'
+    : `4×4 · ${st.n4x4 ? 'sesión ' + (st.n4x4 + 1) : 'primera sesión'}`;
+  const objVal = st.tipo === '4x4' && st.objetivo != null ? `${st.objetivo}<small>${u}</small>` : '—';
+  let objSub = '';
+  if (st.tipo === 'calibracion') objSub = st.calib + 1 >= cfg.sesionesCalibracion
+    ? 'El objetivo saldrá de la media de hoy' : 'Ritmo duro y sostenible, igual en todos';
+  else if (st.tipo === 'test') objSub = st.objetivo != null ? `No cambia el del 4×4 (${st.objetivo} ${u})` : 'No cambia el objetivo';
+  else if (st.eval && st.ultimo4x4 === st.ultima && !hiitAjusteDeshacible())
+    objSub = st.eval.sube ? `Sube desde ${st.eval.base} ${u}` : `Repite: ${st.eval.motivo}`;
+  else objSub = 'por bloque';
+  const prot = st.tipo === 'test' ? `${HIIT_TEST_MIN}<small>min</small>` : `${n}×${cfg.minBloque}<small>min</small>`;
+  const protSub = st.tipo === 'test' ? (u === 'W' ? 'Anota los W medios' : 'Anota las kcal totales')
+    : `Recuperación ${cfg.minRecup} min`;
+  const rows = Array.from({length:n}, (_, i) => {
+    const x = b.bloques[i] || {valor:'', rpe:'', completado:null, fc:''};
+    const lbl = st.tipo === 'test' ? '5′' : 'B' + (i + 1);
+    const ok = hiitBlkOk(x);
+    const qu = st.tipo === 'test' ? (u === 'W' ? 'W medios' : 'kcal totales') : (u === 'W' ? 'W medios' : 'kcal');
+    return `<div class="hiit-blk"><span class="hiit-n">${lbl}</span>
+      <input class="hiit-inp" type="text" inputmode="decimal" autocomplete="off" placeholder="${u}" aria-label="${st.tipo === 'test' ? 'Test' : 'Bloque ' + (i + 1)}, ${qu}" value="${esc(x.valor)}" oninput="hiitInput(${i},'valor',this)"/>
+      <select class="hiit-rpe" aria-label="RPE ${st.tipo === 'test' ? 'del test' : 'del bloque ' + (i + 1)}" onchange="hiitInput(${i},'rpe',this)">
+        <option value="">RPE</option>${Array.from({length:10}, (_, r) => `<option value="${r + 1}"${String(x.rpe) === String(r + 1) ? ' selected' : ''}>${r + 1}</option>`).join('')}</select>
+      ${fc ? `<input class="hiit-inp hiit-fc" type="text" inputmode="numeric" autocomplete="off" placeholder="FC" aria-label="FC ${st.tipo === 'test' ? 'del test' : 'del bloque ' + (i + 1)}, ppm" value="${esc(x.fc)}" oninput="hiitInput(${i},'fc',this)"/>` : ''}
+      <button class="set-check hiit-ok${ok ? ' on' : ''}" id="hiit-ok-${i}" onclick="hiitToggle(${i})" aria-label="${st.tipo === 'test' ? 'Test' : 'Bloque ' + (i + 1)} completado" aria-pressed="${ok}">${ICON.check}</button>
+    </div>`;
+  }).join('');
+  const aviso = st.testToca ? `<div class="hiit-aviso"><b>Toca test</b>
+      ${APP.microNum - st.ref} micros desde ${st.ultimoTest != null ? 'el último test' : 'el final de la calibración'} (M${st.ref}). Hoy, ${HIIT_TEST_MIN} min a tope en lugar del 4×4.
+      <div class="bilbo-acts"><button class="bilbo-btn" onclick="hiitTipo('test')">Hacer test hoy</button></div></div>` : '';
+  const volver = st.forzado ? `<button class="bilbo-btn" onclick="hiitTipo(null)">Volver a ${HIIT_TIPO_TXT[st.tipoAuto]}</button>` : '';
+  const res = [];
+  if (st.ultima) res.push(`${st.hechoMicro && st.ultima.microNum === APP.microNum ? '<b>Hecho este micro</b> · ' : 'Última: '}${esc(hiitUltimaTxt(st.ultima, cfg))}`);
+  return `<div class="exercise bilbo-row hiit-row"><div class="bilbo hiit">
+    <div class="bilbo-top"><span class="bilbo-tag">HIIT · bici de aire</span><span class="bilbo-phase">${phase}</span></div>
+    ${aviso}
+    <div class="bilbo-grid">
+      <div><div class="dlabel">Objetivo por bloque</div><div class="bilbo-val" id="hiit-obj">${objVal}</div><div class="dsub">${esc(objSub)}</div></div>
+      <div><div class="dlabel">Protocolo</div><div class="bilbo-val">${prot}</div><div class="dsub">${protSub}</div></div>
+    </div>
+    <div class="ex-obs hiit-txt">Calentamiento: tobillo + 5-8 min progresivos en la bici. Recuperación: pedaleo muy suave. Misma técnica siempre (piernas mandan, brazos acompañan) para que los valores sean comparables. Vuelta a la calma 3-5 min.</div>
+    <div class="hiit-blks">${rows}</div>
+    <div class="hiit-more"><button class="hiit-link" onclick="hiitFcToggle()" aria-pressed="${fc}">${fc ? 'Ocultar FC' : 'Añadir FC (opcional)'}</button></div>
+    <input class="inp hiit-notas" type="text" autocomplete="off" placeholder="Notas (opcional)" aria-label="Notas de la sesión HIIT" value="${esc(b.notas || '')}" oninput="hiitNotas(this)"/>
+    ${res.length ? `<div class="bilbo-res">${res.join('<br>')}</div>` : ''}
+    <div class="bilbo-acts"><button class="bilbo-btn primary" onclick="hiitGuardar()">Guardar sesión</button>
+      <button class="bilbo-btn" onclick="openHiitFix()">Corregir</button>
+      <button class="bilbo-btn" onclick="openHiitChart()">Ver progreso</button>${volver}</div>
+  </div></div>`;
+}
+// Teclear no repinta la sesión (se perdería el foco): guarda y, como mucho,
+// actualiza la casilla del bloque.
+function hiitInput(i, campo, el){
+  const x = hiitDraft(i + 1).bloques[i];
+  x[campo] = el.value;
+  save();
+  if (campo === 'valor') hiitPaintOk(i, x);
+}
+function hiitPaintOk(i, x){
+  const btn = document.getElementById('hiit-ok-' + i); if (!btn) return;
+  const ok = hiitBlkOk(x);
+  btn.classList.toggle('on', ok); btn.setAttribute('aria-pressed', String(ok));
+}
+function hiitToggle(i){
+  const x = hiitDraft(i + 1).bloques[i];
+  x.completado = !hiitBlkOk(x);
+  save(); hiitPaintOk(i, x);
+}
+function hiitNotas(el){hiitDraft(0).notas = el.value; save();}
+function hiitFcToggle(){const b = hiitDraft(0); b.fc = !b.fc; save(); renderSessions();}
+function hiitTipo(t){
+  const a = hiitAjusteDeshacible();
+  if (t === null){
+    // Volver al tipo automático: si lo forzado es el último ajuste, se retira
+    if (a && a.tipo === 'tipo') APP.hiit.ajustes.pop();
+    else hiitAjuste({tipo:'tipo', valor:hiitEstado().tipoAuto});
+  } else hiitAjuste({tipo:'tipo', valor:t});
+  save(); renderSessions();
+}
+function hiitGuardar(){
+  const st = hiitEstado(), cfg = st.cfg, u = cfg.metrica, n = st.nBloques;
+  const d = hiitDraft(n);
+  const bloques = [];
+  for (let i = 0; i < n; i++){
+    const x = d.bloques[i];
+    const valor = hiitParse(x.valor), rpe = hiitParse(x.rpe, true), fc = d.fc ? hiitParse(x.fc, true) : null;
+    const nom = st.tipo === 'test' ? 'el test' : 'el bloque ' + (i + 1);
+    if (Number.isNaN(valor)) return showToast(`Valor no válido en ${nom}`);
+    if (Number.isNaN(fc)) return showToast(`FC no válida en ${nom}`);
+    const blk = {valor, rpe, completado: valor != null && hiitBlkOk(x)};
+    if (fc != null) blk.fc = fc;
+    bloques.push(blk);
+  }
+  if (bloques.every(x => x.valor == null)) return showToast('Introduce al menos un valor');
+  const e = {microNum:APP.microNum, doneAt:new Date().toISOString(), tipo:st.tipo, metrica:u,
+             objetivo: st.tipo === '4x4' ? st.objetivo : null, bloques, notas:String(d.notas || '').trim()};
+  // Vista previa de lo que va a pasar con el objetivo
+  const lineas = [`Guardar ${HIIT_TIPO_TXT[st.tipo]} en M${APP.microNum}:`,
+    '  ' + bloques.map(x => hiitFmt(x.valor) + (x.completado ? '' : ' (no completado)')).join(' · ') + ' ' + u
+      + (bloques.length && bloques[bloques.length - 1].rpe != null ? ` · RPE final ${bloques[bloques.length - 1].rpe}` : '')];
+  if (bloques.some(x => x.valor == null)) lineas.push('', 'Los bloques sin valor se guardan como no completados.');
+  if (st.tipo === '4x4'){
+    const r = hiitEval(e, st.objetivo, cfg);
+    lineas.push('', r.sube ? `Objetivo: ${st.objetivo} → ${hiitSubir(st.objetivo, cfg, u)} ${u}` : `Objetivo: se repite ${st.objetivo} ${u} (${r.motivo})`);
+  } else if (st.tipo === 'calibracion' && st.calib + 1 >= cfg.sesionesCalibracion){
+    const med = hiitMedia(e);
+    if (med != null) lineas.push('', `Fin de la calibración: objetivo inicial ${hiitRedondeo(med, u)} ${u} por bloque.`);
+  } else if (st.tipo === 'test') lineas.push('', 'El objetivo del 4×4 no cambia.');
+  if (!confirm(lineas.join('\n'))) return;
+  APP.hiit.log.push(e); APP.hiit.borrador = null;
+  save(); renderSessions(); showToast('Sesión HIIT guardada ✓');
+}
+
+// Corrección manual: objetivo, tipo de la próxima sesión, calibración, métrica,
+// config, deshacer el último ajuste y borrar la última sesión.
+const HIIT_CFG_FIELDS = [
+  ['bloques','Bloques 4×4',1,8], ['minBloque','Min por bloque',1,10], ['minRecup','Min recuperación',1,10],
+  ['sesionesCalibracion','Sesiones calibración',1,6], ['bloquesCalibracion','Bloques calibración',1,8],
+  ['incremento','Subida (%)',1,20], ['rpeMax','RPE máx. para subir',1,10], ['testCadaMicros','Test cada (micros)',1,12]];
+function hiitAjusteTxt(a){
+  return ({objetivo:'objetivo → ' + a.valor + ' ' + APP.hiit.config.metrica,
+           tipo:'próxima sesión → ' + (HIIT_TIPO_TXT[a.valor] || a.valor),
+           reinicio:a.metrica ? 'métrica → ' + a.metrica + ' (calibración desde cero)' : 'calibración desde cero'}[a.tipo] || a.tipo) + ` · M${a.micro}`;
+}
+function openHiitFix(){
+  const st = hiitEstado(), cfg = st.cfg, u = cfg.metrica;
+  const ua = hiitAjusteDeshacible(), ul = APP.hiit.log[APP.hiit.log.length - 1];
+  const tipos = (st.objetivo == null ? ['calibracion', 'test'] : ['4x4', 'test']);
+  document.getElementById('exd-name').textContent = 'Corregir HIIT';
+  document.getElementById('exd-sub').textContent = `Próxima sesión: ${HIIT_TIPO_TXT[st.tipo]}${st.objetivo != null ? ' · objetivo ' + st.objetivo + ' ' + u : ''}`;
+  document.getElementById('exd-body').innerHTML = `
+    <div class="ed-sublabel">Objetivo por bloque (${u})</div>
+    <div class="goal-row"><input class="goal-inp" id="hf-obj" type="text" inputmode="decimal" aria-label="Objetivo por bloque" value="${st.objetivo != null ? st.objetivo : ''}"/>
+      <button class="goal-save" onclick="hiitFix('obj')">Fijar</button></div>
+    <div class="ed-sublabel">Tipo de la próxima sesión</div>
+    <div class="goal-row"><select class="ed-sel" id="hf-tipo" aria-label="Tipo de la próxima sesión">
+      ${tipos.map(t => `<option value="${t}"${st.tipo === t ? ' selected' : ''}>${HIIT_TIPO_TXT[t]}</option>`).join('')}</select>
+      <button class="goal-save" onclick="hiitFix('tipo')">Aplicar</button></div>
+    <div class="ed-sublabel">Métrica</div>
+    <div class="goal-row"><select class="ed-sel" id="hf-met" aria-label="Métrica">
+      <option value="W"${u === 'W' ? ' selected' : ''}>W medios</option><option value="kcal"${u === 'kcal' ? ' selected' : ''}>kcal</option></select>
+      <button class="goal-save" onclick="hiitFix('met')">Cambiar</button></div>
+    <div class="goal-row"><button class="goal-save" style="flex:1" onclick="hiitFix('reinicio')">Calibrar de nuevo</button></div>
+    <div class="ed-sublabel">Configuración</div>
+    <div class="hiit-cfg">${HIIT_CFG_FIELDS.map(([k, l, lo, hi]) => `<label class="hiit-cf"><span>${l}</span>
+      <input class="goal-inp" id="hf-${k}" type="number" inputmode="numeric" min="${lo}" max="${hi}" value="${esc(cfg[k])}"/></label>`).join('')}</div>
+    <div class="goal-row"><button class="goal-save" style="flex:1" onclick="hiitFix('cfg')">Guardar configuración</button></div>
+    <div class="ed-sublabel">Último ajuste</div>
+    <div class="goal-row"><span class="goal-eta" style="flex:1;margin:0">${ua ? esc(hiitAjusteTxt(ua)) : 'Ninguno desde la última sesión'}</span>
+      ${ua ? `<button class="goal-save" onclick="hiitFix('undo')">Deshacer</button>` : ''}</div>
+    <div class="ed-sublabel">Última sesión</div>
+    <div class="goal-row"><span class="goal-eta" style="flex:1;margin:0">${ul ? esc(hiitUltimaTxt(ul, cfg)) : 'Ninguna'}</span>
+      ${ul ? `<button class="goal-save" onclick="hiitFix('borrar')">Borrar</button>` : ''}</div>
+    <div class="ed-hint">Cambiar de métrica o calibrar de nuevo deja el objetivo vacío: las dos próximas sesiones vuelven a ser de calibración. Las sesiones ya guardadas no cambian.</div>`;
+  document.getElementById('ex-detail').classList.add('open');
+}
+function hiitFix(what){
+  const H = APP.hiit, cfg = H.config;
+  if (what === 'obj'){
+    const v = hiitParse(document.getElementById('hf-obj').value);
+    if (!(v > 0)) return showToast('Objetivo no válido');
+    hiitAjuste({tipo:'objetivo', valor:v});
+  } else if (what === 'tipo'){
+    hiitAjuste({tipo:'tipo', valor:document.getElementById('hf-tipo').value});
+  } else if (what === 'met'){
+    const m = document.getElementById('hf-met').value;
+    if (m === cfg.metrica) return showToast('Ya es la métrica actual');
+    if (!confirm(`Cambiar a ${m}: el objetivo en ${cfg.metrica} deja de servir y la calibración empieza de cero. Las sesiones guardadas se conservan. ¿Continuar?`)) return;
+    cfg.metrica = m; hiitAjuste({tipo:'reinicio', metrica:m});
+  } else if (what === 'reinicio'){
+    if (!confirm('Calibrar de nuevo: el objetivo queda vacío y las próximas sesiones son de calibración. ¿Continuar?')) return;
+    hiitAjuste({tipo:'reinicio'});
+  } else if (what === 'cfg'){
+    const nuevo = {};
+    for (const [k, l, lo, hi] of HIIT_CFG_FIELDS){
+      const v = hiitParse(document.getElementById('hf-' + k).value, true);
+      if (!(v >= lo && v <= hi)) return showToast(`${l}: entre ${lo} y ${hi}`);
+      nuevo[k] = v;
+    }
+    Object.assign(cfg, nuevo);
+  } else if (what === 'undo'){
+    if (!hiitAjusteDeshacible() || !confirm('¿Deshacer el último ajuste del HIIT?')) return;
+    const a = H.ajustes.pop();
+    if (a.tipo === 'reinicio' && a.metrica){
+      // Vuelve la métrica que había antes del cambio
+      const prev = [...H.ajustes].reverse().find(x => x.tipo === 'reinicio' && x.metrica);
+      const prevLog = [...H.log].reverse().find(isObj);
+      cfg.metrica = prev ? prev.metrica : prevLog && prevLog.metrica ? prevLog.metrica : HIIT_DEFAULTS.metrica;
+    }
+  } else if (what === 'borrar'){
+    const e = H.log[H.log.length - 1]; if (!e) return;
+    if (!confirm('Borrar la última sesión HIIT?\n\n' + hiitUltimaTxt(e, cfg) + '\n\nEl objetivo vuelve al de antes de esa sesión.')) return;
+    H.log.pop();
+    // Los ajustes hechos después quedan al final, en el mismo orden
+    H.ajustes.forEach(a => {if (isObj(a) && (a.trasSesiones|0) > H.log.length) a.trasSesiones = H.log.length;});
+  }
+  save(); renderSessions(); closeOverlay('ex-detail'); showToast('HIIT ajustado ✓');
+}
+
+// Progreso: media por bloque de cada 4x4 y los tests, en el tiempo. Solo la
+// métrica actual. Chart.js no trae escala de fechas sin adaptador, así que el
+// eje x es lineal en milisegundos con las etiquetas formateadas a mano.
+function hiitFecha(ms){return new Date(ms).toLocaleDateString('es-ES', {day:'numeric', month:'short'});}
+function openHiitChart(){
+  applyChartTheme();
+  const cfg = APP.hiit.config, u = cfg.metrica;
+  const ents = APP.hiit.log.filter(e => isObj(e) && (e.metrica || 'W') === u && !isNaN(Date.parse(e.doneAt)));
+  const pt = e => ({x:Date.parse(e.doneAt), y:Math.round(hiitMedia(e) * 10) / 10});
+  const s4 = ents.filter(e => e.tipo === '4x4' && hiitMedia(e) != null);
+  const sT = ents.filter(e => e.tipo === 'test' && hiitMedia(e) != null);
+  document.getElementById('exd-name').textContent = 'HIIT · progreso';
+  document.getElementById('exd-sub').textContent = `Media por bloque de cada 4×4 y tests de ${HIIT_TEST_MIN} min · ${u}`;
+  const body = document.getElementById('exd-body');
+  const filas = ents.slice().reverse().map(e => `<tr><td class="mnum" style="width:56px">M${e.microNum}</td>
+      <td>${esc(hiitFecha(Date.parse(e.doneAt)))} · ${HIIT_TIPO_TXT[e.tipo] || esc(e.tipo)}${e.notas ? `<div class="an-meta">${esc(e.notas)}</div>` : ''}</td>
+      <td class="num" style="text-align:right;font-size:16px;font-weight:600">${hiitFmt(hiitMedia(e))}</td></tr>`).join('');
+  if (!s4.length && !sT.length){
+    body.innerHTML = `<div class="empty"><b>Sin sesiones 4×4 ni tests en ${u}</b>La gráfica empieza con el primer 4×4, después de la calibración.</div>`
+      + (filas ? `<div class="table-scroll"><table class="hist-table" style="margin-top:10px">${filas}</table></div>` : '');
+    document.getElementById('ex-detail').classList.add('open'); return;
+  }
+  const T = theme();
+  body.innerHTML = `<div class="chart-wrap tall"><canvas id="exd-chart" aria-label="Media por bloque y tests en el tiempo"></canvas></div>
+    <div class="table-scroll"><table class="hist-table" style="margin-top:10px">${filas}</table></div>`;
+  document.getElementById('ex-detail').classList.add('open');
+  setTimeout(() => {
+    dChart('exd-chart');
+    const ds = [];
+    if (s4.length){
+      ds.push({label:'Media 4×4', data:s4.map(pt), borderColor:T.accent, backgroundColor:T.accent, borderWidth:2.5, pointRadius:4, tension:0});
+      const ob = s4.filter(e => hiitNum(e.objetivo) != null);
+      if (ob.length) ds.push({label:'Objetivo', data:ob.map(e => ({x:Date.parse(e.doneAt), y:e.objetivo})),
+        borderColor:T.muted, backgroundColor:T.muted, borderDash:[5,4], borderWidth:1.5, pointRadius:0, stepped:'before'});
+    }
+    if (sT.length) ds.push({label:'Test', data:sT.map(pt), borderColor:T.ink, backgroundColor:T.ink,
+      showLine:false, pointRadius:5, pointStyle:'rectRot'});
+    const xs = ds.flatMap(d => d.data.map(p => p.x));
+    const lo = Math.min(...xs), hi = Math.max(...xs), pad = Math.max(3 * 864e5, (hi - lo) * 0.06);
+    CH['exd-chart'] = new Chart(document.getElementById('exd-chart').getContext('2d'), {type:'line', data:{datasets:ds},
+      options:{responsive:true, maintainAspectRatio:false,
+        plugins:{legend:LEGEND, tooltip:{callbacks:{title:it => hiitFecha(it[0].parsed.x),
+          label:c => c.dataset.label + ': ' + hiitFmt(c.parsed.y) + ' ' + u}}},
+        scales:{x:{...XY.x, type:'linear', min:lo - pad, max:hi + pad,
+                   ticks:{...XY.x.ticks, maxTicksLimit:5, callback:v => hiitFecha(v)}},
+                y:{...XY.y, title:{display:true, text:u, color:T.muted, font:{size:12}}}}}});
   }, 40);
 }
 
@@ -2054,8 +2509,9 @@ function renderHist(){
   document.getElementById('tt-label').textContent = isCurrent ? `M${APP.microNum} actual` : `Microciclo ${hViewMicro}`;
   document.getElementById('tt-sub').textContent = isCurrent ? 'Microciclo en curso' : `Micro ${hViewMicro} completado`;
   document.getElementById('hist-filters').innerHTML = SESS_FILTERS.map(f => {
-    const s = sessions.find(x => x.name === f);
-    return `<button class="filt-btn${s?kindClass(s.id):''} ${hFilter===f?'active':''}" onclick="setHF('${f}')">${f}</button>`;
+    const s = sessions.find(x => x.id === f);
+    const lbl = f === 'Todos' ? f : s ? s.name : (SESS_META[f]||{}).name || f;
+    return `<button class="filt-btn${s?kindClass(s.id):''} ${hFilter===f?'active':''}" onclick="setHF('${f}')">${esc(lbl)}</button>`;
   }).join('');
   const cont = document.getElementById('hist-container'); cont.innerHTML = '';
   let viewSessions, viewPrev, viewMn, isCurrentView;
@@ -2070,7 +2526,7 @@ function renderHist(){
     viewSessions=snap.sessions; viewPrev=prevSnap?buildPrevMap(prevSnap.sessions):null;
     viewMn=hViewMicro; isCurrentView=false;
   }
-  const shown = hFilter==='Todos' ? viewSessions : viewSessions.filter(s=>s.name===hFilter);
+  const shown = hFilter==='Todos' ? viewSessions : viewSessions.filter(s=>s.id===hFilter);
   const R = bilboReplay();
   shown.forEach(sess => {
     const lbl = document.createElement('div'); lbl.className='sec-label'+kindClass(sess.id);
@@ -2767,7 +3223,9 @@ function exportData(){
 // Los datos v4 (fase 5, cambios de ejercicios) siguen en schema 3: el sobre no
 // cambia y una app anterior ya los rechaza por dataVersion > su DATA_VERSION,
 // también si llegan pegados a mano sin sobre. Copias de cualquier schema se
-// migran al recargar (v3 y v4, con las mismas reglas que la actualización).
+// migran al recargar (v3, v4 y v5, con las mismas reglas que la actualización).
+// Lo mismo con los datos v5 (fase 6, objeto hiit): schema 3, y una app v4 los
+// rechaza por dataVersion. hiit viaja dentro de data, como el resto.
 const EXPORT_SCHEMA_VERSION = 3;
 function buildExport(){
   const raw = localStorage.getItem('b26v2');
@@ -2872,6 +3330,15 @@ function validateAppData(d){
     err.push('bilbo no tiene la forma esperada');
   if (d.v4Pending !== undefined && !(Array.isArray(d.v4Pending) && d.v4Pending.every(x => typeof x === 'string')))
     err.push('v4Pending no es una lista de sesiones');
+  // Sin hiit (copias anteriores a la fase 6) es válido: entra vacío
+  if (d.hiit !== undefined){
+    const h = d.hiit;
+    const okLog = l => Array.isArray(l) && l.every(e => isObj(e) && Array.isArray(e.bloques) && e.bloques.every(isObj));
+    if (!isObj(h) || (h.config !== undefined && !isObj(h.config)) || (h.log !== undefined && !okLog(h.log))
+        || (h.ajustes !== undefined && !(Array.isArray(h.ajustes) && h.ajustes.every(isObj)))
+        || (h.borrador != null && !isObj(h.borrador)))
+      err.push('hiit no tiene la forma esperada');
+  }
   return err;
 }
 // Devuelve {data, raw, exportedAt} o lanza un Error con el motivo
@@ -2910,6 +3377,8 @@ function importText(text){
     lineas.push('', 'La copia es anterior a la serie Bilbo/tobillo: al cargar se migrará (mismo proceso que la actualización).');
   if (!(d.dataVersion >= 4))
     lineas.push('', 'La copia es anterior a los cambios de ejercicios (wrist roller, remo multipower, martillo en Brazo, sin hip thrust): al cargar se aplicarán. Una sesión con series hechas en un ejercicio retirado cambia al cerrar el micro.');
+  if (!(d.dataVersion >= 5))
+    lineas.push('', 'La copia es anterior al HIIT: entra sin sesiones HIIT y la sesión «Tobillo» pasa a «' + HIIT_SESS_NAME + '».');
   lineas.push('', 'Ahora tienes M' + APP.microNum + ' con ' + (APP.snapshots||[]).length + ' archivados.',
               'El estado actual se guarda en ' + PREIMPORT_KEY + ' (sustituye a la copia de la importación anterior) y se puede recuperar con «Deshacer la última importación».',
               '', '¿Importar?');
@@ -3086,6 +3555,7 @@ function resetTraining(){
     '  · Las comparaciones de progreso',
     '  · Los kilos de todas las series actuales',
   ];
+  lineas.push('  · Las sesiones HIIT y sus ajustes (la configuración se queda)');
   if (conMetricas) lineas.push('  · El histórico de peso corporal, calorías, pasos y actividad');
   lineas.push('', 'Se conservan sesiones, ejercicios, series, repeticiones y RIR.', '',
               'Esta acción no se puede deshacer desde la interfaz. ¿Continuar?');
@@ -3101,6 +3571,9 @@ function resetTraining(){
   APP.sessProg  = emptySessProg();
   APP.log = {}; APP.dayCount = 0;
   APP.bilbo.events = [];   // anclados a micros que dejan de existir
+  // También anclados a microNum: con la numeración reiniciada el aviso de test
+  // contaría micros negativos.
+  APP.hiit.log = []; APP.hiit.ajustes = []; APP.hiit.borrador = null;
   // sHist/actHist siguen a wHist: van alineados por índice
   if (conMetricas){ APP.wHist = []; APP.cHist = []; APP.sHist = []; APP.actHist = []; }
   // Si se conserva la serie de peso, la numeración sigue donde estaba: cada
@@ -3137,7 +3610,7 @@ document.addEventListener('keydown', e => {
 initMicroPage();
 registerSW();
 if (MIGRATION_NOTES.length) setTimeout(()=>showToast('Actualizado: ' + MIGRATION_NOTES[MIGRATION_NOTES.length-1]), 600);
-if (MIGRATION_V3_BLOCKED || MIGRATION_V4_BLOCKED) setTimeout(()=>alert('No se pudo guardar la copia previa a la actualización de datos (¿almacenamiento lleno?), así que no se ha migrado nada: la app sigue con la estructura anterior.\n\nExporta una copia completa desde Editor y avisa antes de seguir.'), 700);
+if (MIGRATION_V3_BLOCKED || MIGRATION_V4_BLOCKED || MIGRATION_V5_BLOCKED) setTimeout(()=>alert('No se pudo guardar la copia previa a la actualización de datos (¿almacenamiento lleno?), así que no se ha migrado nada: la app sigue con la estructura anterior.\n\nExporta una copia completa desde Editor y avisa antes de seguir.'), 700);
 try{
   const flash = sessionStorage.getItem('b26_flash');
   if (flash){ sessionStorage.removeItem('b26_flash'); setTimeout(()=>showToast(flash), 300); }
